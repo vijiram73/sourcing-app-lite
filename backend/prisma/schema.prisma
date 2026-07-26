@@ -1,0 +1,88 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model SourcingEvent {
+  id           String         @id @default(uuid())
+  title        String
+  description  String
+  type         String         // RFI, RFP, RFQ
+  status       String         @default("DRAFT") // DRAFT, OPEN, CLOSED, AWARDED
+  budget      Float?   // Optional target budget
+  dueDate     String?  // Optional submission deadline
+  createdAt   DateTime @default(now())
+  currentRound Int            @default(1)
+  questions    Question[]
+  rateCards    RateCardItem[]
+  bids         Bid[]
+  vendorCount Int      @default(0)
+  totalValue  Float    @default(0.0) 
+   }
+
+model Question {
+  id              String        @id @default(uuid())
+  sourcingEventId String
+  sourcingEvent   SourcingEvent @relation(fields: [sourcingEventId], references: [id], onDelete: Cascade)
+  text            String
+  answers         Answer[]
+}
+
+model RateCardItem {
+  id              String        @id @default(uuid())
+  sourcingEventId String
+  sourcingEvent   SourcingEvent @relation(fields: [sourcingEventId], references: [id], onDelete: Cascade)
+  roleOrItem      String
+  uom             String        // e.g., "Hourly Rate", "Flat Fee", "Unit Price"
+  targetRate      Float?        // Optional ceiling rate to guide vendors
+  bidRates        BidRate[]
+}
+
+model Bid {
+  id              String        @id @default(uuid())
+  sourcingEventId String
+  sourcingEvent   SourcingEvent @relation(fields: [sourcingEventId], references: [id], onDelete: Cascade)
+  vendorName      String
+  contactEmail    String?        
+  taxId           String?        
+  totalBidAmount  Float?         
+  round           Int
+  submittedAt     DateTime      @default(now())
+  answers         Answer[]
+  rates           BidRate[]
+  scorecard       Scorecard?
+}
+
+model Answer {
+  id         String   @id @default(uuid())
+  bidId      String
+  bid        Bid      @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+}
+
+model BidRate {
+  id             String       @id @default(uuid())
+  bidId          String
+  bid            Bid          @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  rateCardItemId String
+  rateCardItem   RateCardItem @relation(fields: [rateCardItemId], references: [id], onDelete: Cascade)
+  submittedRate  Float
+}
+
+model Scorecard {
+  id              String @id @default(uuid())
+  bidId           String @unique
+  bid             Bid    @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  technicalScore  Float  @default(0) // manual score (0-100)
+  commercialScore Float  @default(0) // calculated score (0-100)
+  totalScore      Float  @default(0) // final weighted formula result
+}
+
+
+
