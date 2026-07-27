@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { RateComparison } from './RateComparison';
 import { AwardDecisionModal } from './AwardDecisionModal';
 
-const API_BASE_URL = 'https://sourcelite-backend.onrender.com';
+const API_BASE_URL = 'http://localhost:5000';
 
 interface Answer {
   id?: string;
