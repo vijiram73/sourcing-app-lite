@@ -5,6 +5,14 @@ interface RateCardRole {
   targetRate: number;
 }
 
+interface SupplierContact {
+  id: string;
+  name: string;
+  email: string;
+  invitedAt: string;
+  status: 'Invited' | 'Submitted';
+}
+
 interface SourcingEvent {
   id: string;
   title: string;
@@ -17,6 +25,7 @@ interface SourcingEvent {
   requirements?: string;
   rateCardRoles: RateCardRole[];
   questions: string[];
+  suppliers: SupplierContact[];
 }
 
 interface VendorBid {
@@ -35,7 +44,7 @@ export default function App() {
   const [selectedEventId, setSelectedEventId] = useState<string>('evt-001');
   
   // Workspace internal tabs
-  const [workspaceTab, setWorkspaceTab] = useState<'overview' | 'requirements' | 'bids' | 'scorecards' | 'awards' | 'notifications'>('bids');
+  const [workspaceTab, setWorkspaceTab] = useState<'overview' | 'requirements' | 'bids' | 'scorecards' | 'awards' | 'notifications'>('notifications');
 
   // Dashboard & Event state
   const [events, setEvents] = useState<SourcingEvent[]>([]);
@@ -76,7 +85,11 @@ export default function App() {
   const [awardJustification, setAwardJustification] = useState('Selected based on optimal balance of technical competency, agile delivery methodology, and competitive hourly blended rate card.');
   const [showAwardModal, setShowAwardModal] = useState(false);
 
-  // Vendor Notifications state
+  // Vendor Communications & Portal Link Dispatcher state
+  const [invitationName, setInvitationName] = useState('');
+  const [invitationEmail, setInvitationEmail] = useState('');
+  const [invitationStatus, setInvitationStatus] = useState<string | null>(null);
+
   const [emailTemplate, setEmailTemplate] = useState('Dear [VendorName],\n\nWe are pleased to inform you that your proposal for [EventTitle] has been selected for contract award. Our procurement team will follow up with formal agreement paperwork shortly.\n\nThank you for participating.\n\nSincerely,\nEnterprise Sourcing Team');
   const [regretTemplate, setRegretTemplate] = useState('Dear [VendorName],\n\nThank you for submitting a proposal for [EventTitle]. While your submission was competitive, we have decided to award the contract to another vendor whose proposal better aligned with our current evaluation criteria.\n\nWe appreciate your time and look forward to future collaboration.\n\nSincerely,\nEnterprise Sourcing Team');
   const [notificationStatus, setNotificationStatus] = useState<string | null>(null);
@@ -87,6 +100,7 @@ export default function App() {
   const [portalRates, setPortalRates] = useState<Record<string, string>>({});
   const [portalAnswers, setPortalAnswers] = useState<Record<string, string>>({});
   const [submittingBid, setSubmittingBid] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Initial Mock Data Setup
   const initialEvents: SourcingEvent[] = [
@@ -108,6 +122,11 @@ export default function App() {
       questions: [
         'Describe your deployment methodology and sprint structure.',
         'What is your uptime SLA and incident response time guarantee?'
+      ],
+      suppliers: [
+        { id: 'sup-1', name: 'Apex Cloud Solutions', email: 'contact@apexcloud.com', invitedAt: '2026-07-01', status: 'Submitted' },
+        { id: 'sup-2', name: 'Velocity Tech Partners', email: 'bids@velocitytech.io', invitedAt: '2026-07-02', status: 'Submitted' },
+        { id: 'sup-3', name: 'Nimbus Software Group', email: 'rfp@nimbussoft.com', invitedAt: '2026-07-10', status: 'Invited' }
       ]
     }
   ];
@@ -154,6 +173,13 @@ export default function App() {
   useEffect(() => {
     setEvents(initialEvents);
     setBidsMap(initialBidsData);
+
+    const params = new URLSearchParams(window.location.search);
+    const portalEventId = params.get('portal');
+    if (portalEventId) {
+      setSelectedEventId(portalEventId);
+      setCurrentView('vendorForm');
+    }
   }, []);
 
   const activeEvent = events.find((e) => e.id === selectedEventId) || events[0];
@@ -229,7 +255,8 @@ export default function App() {
       description: newDescription || 'Newly created sourcing event workspace.',
       requirements: newRequirements,
       rateCardRoles: customRoles,
-      questions: customQuestions
+      questions: customQuestions,
+      suppliers: []
     };
 
     setEvents([newEv, ...events]);
@@ -249,6 +276,61 @@ export default function App() {
     if (selectedEventId === id && remaining.length > 0) {
       setSelectedEventId(remaining[0].id);
     }
+  };
+
+  // Copy Shareable Vendor Portal Link
+  const handleCopyVendorLink = () => {
+    const portalUrl = `${window.location.origin}${window.location.pathname}?portal=${activeEvent.id}`;
+    navigator.clipboard.writeText(portalUrl);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 3000);
+  };
+
+  // Add Supplier and Dispatch Link
+  const handleAddAndDispatchSupplier = () => {
+    if (!invitationName.trim() || !invitationEmail.trim()) {
+      alert('Please enter both supplier company name and email.');
+      return;
+    }
+
+    const newSupplier: SupplierContact = {
+      id: `sup-${Date.now().toString().slice(-4)}`,
+      name: invitationName,
+      email: invitationEmail,
+      invitedAt: new Date().toISOString().split('T')[0],
+      status: 'Invited'
+    };
+
+    const updatedEvents = events.map((ev) => {
+      if (ev.id === activeEvent.id) {
+        return {
+          ...ev,
+          suppliers: [newSupplier, ...(ev.suppliers || [])]
+        };
+      }
+      return ev;
+    });
+
+    setEvents(updatedEvents);
+    const link = `${window.location.origin}${window.location.pathname}?portal=${activeEvent.id}`;
+    setInvitationStatus(`Successfully added ${invitationName} to supplier roster and dispatched secure portal link (${link}) to <${invitationEmail}>!`);
+    setInvitationName('');
+    setInvitationEmail('');
+  };
+
+  // Remove supplier from roster
+  const handleRemoveSupplier = (supplierId: string) => {
+    if (!window.confirm('Are you sure you want to remove this supplier from the event roster?')) return;
+    const updatedEvents = events.map((ev) => {
+      if (ev.id === activeEvent.id) {
+        return {
+          ...ev,
+          suppliers: ev.suppliers.filter((s) => s.id !== supplierId)
+        };
+      }
+      return ev;
+    });
+    setEvents(updatedEvents);
   };
 
   // Handle Portal Bid Submission
@@ -288,46 +370,59 @@ export default function App() {
       [activeEvent.id]: [newBid, ...existing]
     });
 
+    // Update supplier status to 'Submitted' if they exist in the roster, or add them if new
+    const updatedEvents = events.map((ev) => {
+      if (ev.id === activeEvent.id) {
+        const existingSupIndex = ev.suppliers.findIndex(s => s.name.toLowerCase() === portalVendorName.toLowerCase());
+        let updatedSuppliers = [...ev.suppliers];
+        if (existingSupIndex >= 0) {
+          updatedSuppliers[existingSupIndex] = { ...updatedSuppliers[existingSupIndex], status: 'Submitted' };
+        } else {
+          updatedSuppliers.unshift({
+            id: `sup-${Date.now().toString().slice(-4)}`,
+            name: portalVendorName,
+            email: 'portal-submitter@vendor.com',
+            invitedAt: new Date().toISOString().split('T')[0],
+            status: 'Submitted'
+          });
+        }
+        return { ...ev, suppliers: updatedSuppliers };
+      }
+      return ev;
+    });
+    setEvents(updatedEvents);
+
     setSubmittingBid(false);
     alert('Official BAFO proposal & rate card successfully submitted to Public Supplier Portal!');
-    setCurrentView('workspace');
-    setWorkspaceTab('bids');
+    
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('portal')) {
+      alert('Your submission has been securely recorded. You may close this window.');
+    } else {
+      setCurrentView('workspace');
+      setWorkspaceTab('bids');
+    }
   };
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#f1f5f9', padding: '30px 20px', fontFamily: 'system-ui, sans-serif' }}>
       
-      {/* Global Header Navigation */}
-      <header style={{ maxWidth: '1200px', margin: '0 auto 24px auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: '16px 24px', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ fontSize: '20px' }}>⚡</span>
-          <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-            Enterprise Sourcing & Supplier Portal
-          </h2>
-        </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button
-            onClick={() => setCurrentView('dashboard')}
-            style={{
-              padding: '8px 14px',
-              backgroundColor: currentView === 'dashboard' ? '#0f172a' : '#f8fafc',
-              color: currentView === 'dashboard' ? '#fff' : '#475569',
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              fontWeight: '600',
-              fontSize: '13px',
-              cursor: 'pointer',
-            }}
-          >
-            📋 Event Dashboard
-          </button>
-          {selectedEventId && (
+      {/* Global Header Navigation (Hidden if viewing via external vendor portal link) */}
+      {!new URLSearchParams(window.location.search).get('portal') && (
+        <header style={{ maxWidth: '1200px', margin: '0 auto 24px auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: '16px 24px', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <span style={{ fontSize: '20px' }}>⚡</span>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+              Enterprise Sourcing & Supplier Portal
+            </h2>
+          </div>
+          <div style={{ display: 'flex', gap: '10px' }}>
             <button
-              onClick={() => setCurrentView('workspace')}
+              onClick={() => setCurrentView('dashboard')}
               style={{
                 padding: '8px 14px',
-                backgroundColor: currentView === 'workspace' ? '#0f172a' : '#f8fafc',
-                color: currentView === 'workspace' ? '#fff' : '#475569',
+                backgroundColor: currentView === 'dashboard' ? '#0f172a' : '#f8fafc',
+                color: currentView === 'dashboard' ? '#fff' : '#475569',
                 border: '1px solid #cbd5e1',
                 borderRadius: '6px',
                 fontWeight: '600',
@@ -335,26 +430,28 @@ export default function App() {
                 cursor: 'pointer',
               }}
             >
-              📂 Event Workspace
+              📋 Event Dashboard
             </button>
-          )}
-          <button
-            onClick={() => setCurrentView('vendorForm')}
-            style={{
-              padding: '8px 14px',
-              backgroundColor: currentView === 'vendorForm' ? '#2563eb' : '#f8fafc',
-              color: currentView === 'vendorForm' ? '#fff' : '#475569',
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              fontWeight: '600',
-              fontSize: '13px',
-              cursor: 'pointer',
-            }}
-          >
-            + Public Supplier Portal
-          </button>
-        </div>
-      </header>
+            {selectedEventId && (
+              <button
+                onClick={() => setCurrentView('workspace')}
+                style={{
+                  padding: '8px 14px',
+                  backgroundColor: currentView === 'workspace' ? '#0f172a' : '#f8fafc',
+                  color: currentView === 'workspace' ? '#fff' : '#475569',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  fontWeight: '600',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                📂 Event Workspace
+              </button>
+            )}
+          </div>
+        </header>
+      )}
 
       {/* VIEW 1: DASHBOARD & EVENT CREATION WIZARD */}
       {currentView === 'dashboard' && (
@@ -395,7 +492,7 @@ export default function App() {
                           </span>
                         </div>
                         <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>{ev.title}</h4>
-                        <span style={{ fontSize: '12px', color: '#64748b' }}>Budget: ${ev.targetBudget?.toLocaleString()} | Roles: {ev.rateCardRoles.length} | Questions: {ev.questions.length}</span>
+                        <span style={{ fontSize: '12px', color: '#64748b' }}>Budget: ${ev.targetBudget?.toLocaleString()} | Suppliers: {ev.suppliers?.length || 0}</span>
                       </div>
 
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -745,18 +842,18 @@ export default function App() {
               </div>
               <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: '#0f172a' }}>{activeEvent.title}</h2>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                onClick={handleCopyVendorLink}
+                style={{ padding: '8px 12px', backgroundColor: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+              >
+                {linkCopied ? '✅ Link Copied!' : '🔗 Copy Vendor Portal Link'}
+              </button>
               <button
                 onClick={() => setCurrentView('dashboard')}
                 style={{ padding: '8px 12px', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
               >
                 ← Dashboard
-              </button>
-              <button
-                onClick={() => setCurrentView('vendorForm')}
-                style={{ padding: '8px 12px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-              >
-                + Submit Supplier BAFO
               </button>
             </div>
           </div>
@@ -791,7 +888,7 @@ export default function App() {
               onClick={() => setWorkspaceTab('notifications')}
               style={{ padding: '8px 14px', backgroundColor: workspaceTab === 'notifications' ? '#0f172a' : '#f8fafc', color: workspaceTab === 'notifications' ? '#fff' : '#475569', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}
             >
-              ✉️ Vendor Notifications
+              ✉️ Supplier Roster & Comms ({activeEvent.suppliers?.length || 0})
             </button>
           </div>
 
@@ -845,22 +942,22 @@ export default function App() {
           {/* TAB 2: SUPPLIER BIDS & RATE CARDS */}
           {workspaceTab === 'bids' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', flexWrap: 'wrap', gap: '10px' }}>
                 <div>
                   <h4 style={{ margin: '0 0 4px 0', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>Itemized Vendor Rate Cards & Proposals</h4>
                   <span style={{ fontSize: '12px', color: '#64748b' }}>Submitted vendor pricing and qualitative answers for event: {activeEvent.title}</span>
                 </div>
                 <button
-                  onClick={() => setCurrentView('vendorForm')}
+                  onClick={handleCopyVendorLink}
                   style={{ padding: '8px 14px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
                 >
-                  + Add Vendor Proposal
+                  {linkCopied ? '✅ Link Copied!' : '🔗 Copy Shareable Vendor Link'}
                 </button>
               </div>
 
               {currentBids.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', color: '#64748b' }}>
-                  No vendor proposals submitted for this event yet. Use the Public Supplier Portal button above to submit bids.
+                  No vendor proposals submitted for this event yet. Add suppliers to your roster and dispatch the portal link to receive proposals.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -929,7 +1026,7 @@ export default function App() {
 
               {scoredBids.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', color: '#64748b' }}>
-                  No bids available to score. Please submit vendor proposals via the Public Supplier Portal.
+                  No bids available to score. Please dispatch the vendor portal link to suppliers.
                 </div>
               ) : (
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
@@ -1041,9 +1138,105 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 5: VENDOR NOTIFICATIONS MODULE */}
+          {/* TAB 5: SUPPLIER ROSTER & COMMUNICATIONS */}
           {workspaceTab === 'notifications' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              
+              {/* Add & Dispatch Supplier to Roster */}
+              <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
+                <h4 style={{ margin: '0 0 10px 0', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>➕ Add & Invite More Suppliers to Event</h4>
+                <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#64748b' }}>
+                  Add new suppliers to this event at any time. They will receive a secure portal link to submit rate cards and proposals for <strong>{activeEvent.title}</strong>.
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', alignItems: 'flex-end', marginBottom: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>Supplier Company Name</label>
+                    <input
+                      type="text"
+                      value={invitationName}
+                      onChange={(e) => setInvitationName(e.target.value)}
+                      placeholder="e.g. Apex Cloud Solutions"
+                      style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>Supplier Contact Email</label>
+                    <input
+                      type="email"
+                      value={invitationEmail}
+                      onChange={(e) => setInvitationEmail(e.target.value)}
+                      placeholder="vendor@company.com"
+                      style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fff' }}
+                    />
+                  </div>
+                  <button
+                    onClick={handleAddAndDispatchSupplier}
+                    style={{ padding: '9px 16px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: '700', cursor: 'pointer', height: '37px' }}
+                  >
+                    Add & Send Link
+                  </button>
+                </div>
+
+                {invitationStatus && (
+                  <div style={{ padding: '10px 14px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', color: '#16a34a', fontSize: '13px', fontWeight: '600' }}>
+                    {invitationStatus}
+                  </div>
+                )}
+              </div>
+
+              {/* Master Invited Suppliers Roster Table */}
+              <div style={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>Event Supplier Roster ({activeEvent.suppliers?.length || 0})</h4>
+                  <span style={{ fontSize: '12px', color: '#64748b' }}>Track invited vendors and submission statuses</span>
+                </div>
+
+                {!activeEvent.suppliers || activeEvent.suppliers.length === 0 ? (
+                  <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '13px', background: '#f8fafc', borderRadius: '6px' }}>
+                    No suppliers added to this event roster yet.
+                  </div>
+                ) : (
+                  <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+                      <thead style={{ backgroundColor: '#f1f5f9', borderBottom: '1px solid #e2e8f0', color: '#334155' }}>
+                        <tr>
+                          <th style={{ padding: '10px 12px' }}>Supplier Name</th>
+                          <th style={{ padding: '10px 12px' }}>Contact Email</th>
+                          <th style={{ padding: '10px 12px' }}>Invited Date</th>
+                          <th style={{ padding: '10px 12px' }}>Status</th>
+                          <th style={{ padding: '10px 12px', textAlign: 'right' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeEvent.suppliers.map((sup) => (
+                          <tr key={sup.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: '600', color: '#0f172a' }}>{sup.name}</td>
+                            <td style={{ padding: '10px 12px', color: '#475569' }}>{sup.email}</td>
+                            <td style={{ padding: '10px 12px', color: '#64748b' }}>{sup.invitedAt}</td>
+                            <td style={{ padding: '10px 12px' }}>
+                              <span style={{ padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700', backgroundColor: sup.status === 'Submitted' ? '#f0fdf4' : '#fef9c3', color: sup.status === 'Submitted' ? '#16a34a' : '#ca8a04' }}>
+                                {sup.status}
+                              </span>
+                            </td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                              <button
+                                onClick={() => handleRemoveSupplier(sup.id)}
+                                title="Remove Supplier"
+                                style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '12px' }}
+                              >
+                                🗑️ Remove
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Automated Award & Regret Broadcast */}
               <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
                 <h4 style={{ margin: '0 0 10px 0', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>Automated Award & Regret Broadcast</h4>
                 <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#64748b' }}>
@@ -1056,7 +1249,7 @@ export default function App() {
                     <textarea
                       value={emailTemplate}
                       onChange={(e) => setEmailTemplate(e.target.value)}
-                      rows={6}
+                      rows={4}
                       style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px' }}
                     />
                   </div>
@@ -1065,7 +1258,7 @@ export default function App() {
                     <textarea
                       value={regretTemplate}
                       onChange={(e) => setRegretTemplate(e.target.value)}
-                      rows={6}
+                      rows={4}
                       style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px' }}
                     />
                   </div>
@@ -1074,33 +1267,29 @@ export default function App() {
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                   <button
                     onClick={() => setNotificationStatus('Successfully broadcasted Winner Notice to ' + (winningBid?.vendorName || 'Winner') + ' and Regret Letters to remaining vendors!')}
-                    style={{ padding: '10px 20px', backgroundColor: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
+                    style={{ padding: '10px 20px', backgroundColor: '#0f172a', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
                   >
-                    📤 Broadcast Notifications (Batch Dispatch)
+                    📤 Broadcast Decision Notices (Batch Dispatch)
                   </button>
                   {notificationStatus && <span style={{ fontSize: '13px', color: '#16a34a', fontWeight: '600' }}>{notificationStatus}</span>}
                 </div>
               </div>
+
             </div>
           )}
 
         </main>
       )}
 
-      {/* VIEW 3: PUBLIC SUPPLIER PORTAL SUBMISSION */}
+      {/* VIEW 3: EXTERNAL PUBLIC SUPPLIER PORTAL SUBMISSION */}
       {currentView === 'vendorForm' && activeEvent && (
-        <main style={{ maxWidth: '700px', margin: '0 auto', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '30px' }}>
+        <main style={{ maxWidth: '700px', margin: '40px auto', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '30px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid #f1f5f9', paddingBottom: '12px' }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>Public Supplier Portal: {activeEvent.title}</h3>
-              <span style={{ fontSize: '12px', color: '#64748b' }}>Target Budget: ${activeEvent.targetBudget?.toLocaleString()}</span>
+              <span style={{ backgroundColor: '#dbeafe', color: '#1e40af', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700' }}>External Supplier Portal</span>
+              <h3 style={{ margin: '6px 0 0 0', fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>{activeEvent.title}</h3>
+              <span style={{ fontSize: '12px', color: '#64748b' }}>Due Date: {activeEvent.dueDate} | Target Budget: ${activeEvent.targetBudget?.toLocaleString()}</span>
             </div>
-            <button
-              onClick={() => setCurrentView('dashboard')}
-              style={{ backgroundColor: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer', fontWeight: '600' }}
-            >
-              ← Back
-            </button>
           </div>
 
           <form onSubmit={handleSubmitPortalBid} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
