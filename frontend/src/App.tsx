@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { EventDetail } from './EventDetail';
+import { CreateEventWizard } from './CreateEventWizard';
 
 const API_BASE_URL = 'https://sourcelite-backend.onrender.com';
 
@@ -14,16 +15,12 @@ interface SourcingEvent {
 }
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'dashboard' | 'detail' | 'vendorForm'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'detail' | 'vendorForm' | 'createWizard'>('dashboard');
   const [selectedEventId, setSelectedEventId] = useState<string>('evt-001');
   
   // Dashboard state
   const [events, setEvents] = useState<SourcingEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newType, setNewType] = useState('RFP');
-  const [newBudget, setNewBudget] = useState('150000');
-  const [isCreating, setIsCreating] = useState(false);
 
   // Vendor Form state
   const [vendorName, setVendorName] = useState('');
@@ -44,7 +41,6 @@ export default function App() {
       const data = await res.json();
       setEvents(data);
     } catch {
-      // Local fallback events if backend is down
       setEvents([
         {
           id: 'evt-001',
@@ -73,39 +69,6 @@ export default function App() {
   useEffect(() => {
     fetchEvents();
   }, []);
-
-  // Handle Event Creation
-  const handleCreateEvent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-
-    setIsCreating(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/events`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: newTitle,
-          type: newType,
-          targetBudget: Number(newBudget),
-          description: 'Newly created sourcing event workspace.',
-        }),
-      });
-
-      if (!res.ok) throw new Error('API creation failed');
-      const created = await res.json();
-      setSelectedEventId(created.id);
-      setCurrentView('detail');
-    } catch {
-      // Fallback local creation
-      const localId = `evt-${Date.now().toString().slice(-3)}`;
-      setSelectedEventId(localId);
-      setCurrentView('detail');
-    } finally {
-      setIsCreating(false);
-      setNewTitle('');
-    }
-  };
 
   // Handle Vendor Bid Submission
   const handleSubmitBid = async (e: React.FormEvent) => {
@@ -268,70 +231,48 @@ export default function App() {
               )}
             </div>
 
-            {/* Create Event Card */}
-            <div style={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '24px', height: 'fit-content' }}>
-              <h3 style={{ margin: '0 0 16px 0', fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>➕ Create New Event</h3>
-              <form onSubmit={handleCreateEvent} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>Event Title</label>
-                  <input
-                    type="text"
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="e.g. Q3 Infrastructure Services"
-                    required
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>Event Type</label>
-                  <select
-                    value={newType}
-                    onChange={(e) => setNewType(e.target.value)}
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fff' }}
-                  >
-                    <option value="RFP">RFP (Request for Proposal)</option>
-                    <option value="RFQ">RFQ (Request for Quotation)</option>
-                    <option value="RFI">RFI (Request for Information)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>Target Budget ($)</label>
-                  <input
-                    type="number"
-                    value={newBudget}
-                    onChange={(e) => setNewBudget(e.target.value)}
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px' }}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  style={{
-                    padding: '10px',
-                    backgroundColor: '#16a34a',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '6px',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    marginTop: '8px',
-                  }}
-                >
-                  {isCreating ? 'Creating Workspace...' : 'Launch Sourcing Event'}
-                </button>
-              </form>
+            {/* Launch Wizard Trigger Card */}
+            <div style={{ backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '24px', height: 'fit-content', textAlign: 'center' }}>
+              <h3 style={{ margin: '0 0 12px 0', fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>➕ Create New Event</h3>
+              <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '20px', lineHeight: '1.4' }}>
+                Use the multi-step event wizard to configure requirements, rate cards, and questionnaires.
+              </p>
+              <button
+                onClick={() => setCurrentView('createWizard')}
+                style={{
+                  width: '100%',
+                  padding: '12px',
+                  backgroundColor: '#16a34a',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Launch Event Wizard
+              </button>
             </div>
 
           </div>
         </main>
       )}
 
-      {/* VIEW 2: EVENT DETAIL (With CSV Export, Scorecards, & Rounds) */}
+      {/* VIEW: CREATE EVENT WIZARD */}
+      {currentView === 'createWizard' && (
+        <main style={{ maxWidth: '900px', margin: '0 auto', backgroundColor: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '30px' }}>
+          <CreateEventWizard
+            onComplete={(createdId?: string) => {
+              if (createdId) setSelectedEventId(createdId);
+              setCurrentView('detail');
+            }}
+            onCancel={() => setCurrentView('dashboard')}
+          />
+        </main>
+      )}
+
+      {/* VIEW 2: EVENT DETAIL */}
       {currentView === 'detail' && (
         <EventDetail
           id={selectedEventId}

@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "../frontend/frontend/src/EventCreator.tsx"]
+  "include": ["src/**/*", "../frontend/frontend/src/CreateEventWizard.tsx"]
 }
